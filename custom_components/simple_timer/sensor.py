@@ -86,6 +86,12 @@ from .switch_control import SwitchController
 from .timer_store import TimerStore
 from .status_sensor import TimerStatusSensor
 
+# Debounce window for the coupled auto-cancel: a device that is
+# reconnecting can publish a brief default "off" before its real state
+# is read; only a device still off after this window counts as a real
+# off. A blip during a board reboot must not kill a running timer.
+OFF_CANCEL_DEBOUNCE_SECONDS = 30
+
 _LOGGER = logging.getLogger(__name__)
 
 # How often the accumulated runtime is published to the state machine while the
@@ -143,6 +149,7 @@ class TimerRuntimeSensor(SensorEntity, RestoreEntity):
         self._state = 0.0
         self._last_on_timestamp = None
         self._accumulation_task = None
+        self._off_cancel_task = None  # pending debounced coupled auto-cancel
         self._state_listener_disposer = None
         self._registry_listener_disposer = None
         self._stop_listener_disposer = None
@@ -780,6 +787,10 @@ class TimerRuntimeSensor(SensorEntity, RestoreEntity):
             if self._watchdog_message:
                 self._watchdog_message = None
             self._last_on_timestamp = now
+            # Any sign of life cancels a pending debounced auto-cancel.
+            if self._off_cancel_task and not self._off_cancel_task.done():
+                self._off_cancel_task.cancel()
+            self._off_cancel_task = None
             self.hass.async_create_task(self._start_realtime_accumulation())
 
             # Auto-start default timer if enabled and idle
@@ -809,9 +820,9 @@ class TimerRuntimeSensor(SensorEntity, RestoreEntity):
                 and not is_reverse_mode
                 and is_definitive_off
             ):
-                # COUPLED: Auto-cancel timer when switch turns off
-                self._log.info("Switch turned off - cancelling timer (coupled)")
-                self.hass.async_create_task(self.async_cancel_timer())
+                # COUPLED: Auto-cancel timer when switch turns off.
+                # Debounced: see _schedule_off_cancel.
+                self._schedule_off_cancel()
         
         self.async_write_ha_state()
 
@@ -831,6 +842,47 @@ class TimerRuntimeSensor(SensorEntity, RestoreEntity):
         self._timer_start_method = None
         
         await self._store.async_clear_timer()
+
+    def _schedule_off_cancel(self) -> None:
+        """Debounce the coupled auto-cancel.
+
+        A device reconnecting after a reboot or a dropped connection can
+        publish a brief default "off" (its state before the real one is
+        read) before settling on its real state. Cancelling on that single
+        event kills a perfectly good timer. So the cancel is only committed
+        if the device is STILL definitively off OFF_CANCEL_DEBOUNCE_SECONDS
+        later; any sign of life cancels the pending commit.
+        """
+        if self._off_cancel_task and not self._off_cancel_task.done():
+            return  # already waiting; keep the original deadline
+        self._off_cancel_task = self.hass.async_create_task(
+            self._off_cancel_commit()
+        )
+
+    async def _off_cancel_commit(self) -> None:
+        """Commit the coupled auto-cancel if the device is still off."""
+        try:
+            await asyncio.sleep(OFF_CANCEL_DEBOUNCE_SECONDS)
+        except asyncio.CancelledError:
+            return
+        self._off_cancel_task = None
+        # Re-check everything: the timer may have finished, been cancelled
+        # or restarted, and the device may have come back while we waited.
+        state = (
+            self.hass.states.get(self._switch_entity_id)
+            if self._switch_entity_id
+            else None
+        )
+        if (
+            self._timer_state == "active"
+            and not self._timer_reverse_mode
+            and state is not None
+            and self._monitored_descriptor.is_definitive_off(state.state)
+        ):
+            self._log.info(
+                "Switch still off after debounce - cancelling timer (coupled)"
+            )
+            await self.async_cancel_timer()
 
     async def _auto_cancel_timer_on_external_off(self):
         """Auto-cancel timer when switch is turned off externally."""

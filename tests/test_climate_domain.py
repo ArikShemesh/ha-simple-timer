@@ -179,9 +179,10 @@ class PowerToggleRouteAttributeTestCase(unittest.TestCase):
 class SwitchChangeTestBase(ClimateSensorTestBase):
     """`_handle_switch_change` is a sync callback that queues real work.
 
-    Every coroutine it would create is replaced by a MagicMock, so the test can
-    assert what was queued without a coroutine ever being created - which also
-    keeps "never awaited" warnings out of the suite.
+    Queued work is asserted on rather than run. A real coroutine handed to
+    `async_create_task` (the debounced cancel commit) is closed on the spot -
+    its own suite drives it to completion - which also keeps "never awaited"
+    warnings out of the suite.
     """
 
     def make_sensor(self, device_state="off", entity="climate.ac",
@@ -196,24 +197,37 @@ class SwitchChangeTestBase(ClimateSensorTestBase):
         s._default_timer_duration = 0
         s._default_timer_unit = "min"
         s._default_timer_reverse_mode = False
+        s._off_cancel_task = None
 
         s.async_write_ha_state = MagicMock()
         s._start_realtime_accumulation = MagicMock(name="start_accumulation")
         s._stop_realtime_accumulation = MagicMock(name="stop_accumulation")
         s.async_cancel_timer = MagicMock(name="cancel_timer")
         s.async_start_timer = MagicMock(name="start_timer")
-        s.hass.async_create_task = MagicMock(name="create_task")
+
+        def queue_only(coro):
+            # close() is a no-op on a mock and a real close on a coroutine.
+            coro.close()
+            return MagicMock()
+
+        s.hass.async_create_task = MagicMock(name="create_task",
+                                             side_effect=queue_only)
         return s
 
 
 class ClimateCoupledCancelTestCase(SwitchChangeTestBase):
-    """The device turning off cancels the timer. Nothing else does."""
+    """The device turning off schedules the timer cancel. Nothing else does."""
 
-    def test_a_climate_unit_switched_off_cancels_an_active_timer(self):
+    def test_a_climate_unit_switched_off_defers_the_cancel(self):
+        """A reconnecting unit publishes a brief off before its real state,
+        so the cancel is scheduled but held back by the debounce window.
+        test_off_cancel_debounce.py drives the commit to completion."""
         s = self.make_sensor(device_state="cool")
         s._handle_switch_change(_event("cool", "off"))
 
-        s.async_cancel_timer.assert_called_once()
+        s.async_cancel_timer.assert_not_called()
+        self.assertIsNotNone(s._off_cancel_task)
+        # The meter stops at once; only the timer cancel is deferred.
         s._stop_realtime_accumulation.assert_called_once()
         self.assertIsNone(s._last_on_timestamp)
 
@@ -251,11 +265,12 @@ class ClimateCoupledCancelTestCase(SwitchChangeTestBase):
         s._handle_switch_change(_event("cool", "off"))
         s.async_cancel_timer.assert_not_called()
 
-    def test_the_switch_domain_keeps_its_behaviour(self):
+    def test_the_switch_domain_defers_its_cancel_too(self):
         s = self.make_sensor(device_state="on", entity="switch.boiler",
                              turn_on_option=None)
         s._handle_switch_change(_event("on", "off"))
-        s.async_cancel_timer.assert_called_once()
+        s.async_cancel_timer.assert_not_called()
+        self.assertIsNotNone(s._off_cancel_task)
 
     def test_an_unavailable_switch_does_not_cancel_either(self):
         s = self.make_sensor(device_state="on", entity="switch.boiler",
