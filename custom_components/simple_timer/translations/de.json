@@ -1,0 +1,80 @@
+{
+    "config": {
+        "step": {
+            "user": {
+                "title": "Entität auswählen",
+                "description": "Wähle die Entität aus, die mit dem Timer gesteuert werden soll.",
+                "data": {
+                    "switch_entity_id": "Geräte-Entität"
+                }
+            },
+            "name": {
+                "title": "Timer konfigurieren",
+                "description": "Lege den Namen und weitere Optionen für den Timer fest.\n\nAktuelle Benachrichtigungen: {current_notifications}",
+                "data": {
+                    "name": "Name",
+                    "turn_on_option": "Modus beim Einschalten",
+                    "reset_time": "Zeit für das tägliche Zurücksetzen der Nutzung",
+                    "default_timer_duration": "Standard-Timerdauer (0 für keine)",
+                    "show_seconds": "Sekunden anzeigen"
+                },
+                "data_description": {
+                    "reset_time": "Tageszeit, zu der der tägliche Nutzungszähler auf null zurückgesetzt wird. Standard ist 00:00 (Mitternacht). Ist Home Assistant zu diesem Zeitpunkt offline, wird das Zurücksetzen beim nächsten Start nachgeholt."
+                }
+            }
+        },
+        "error": {
+            "base": "Ein Fehler ist aufgetreten. Bitte versuche es erneut.",
+            "invalid_format": "Ungültiges Format",
+            "value_exceeds_max": "Der Wert darf 9999 nicht überschreiten",
+            "max_one_decimal": "Maximal 1 Dezimalstelle erlaubt",
+            "fraction_only_hours_days": "Bruchwerte sind nur für Stunden (h) und Tage (d) erlaubt",
+            "negative_duration": "Die Dauer darf nicht negativ sein",
+            "entity_not_found": "Entität nicht gefunden",
+            "no_entities_found": "Keine steuerbaren Entitäten gefunden",
+            "climate_no_off_mode": "Dieses Gerät kann nicht ausgeschaltet werden, daher kann ein Timer es nicht steuern. Wähle eine andere Entität.",
+            "entity_not_ready": "Dieses Gerät meldet die unterstützten Modi noch nicht. Warte, bis es vollständig gestartet ist, und versuche es erneut."
+        },
+        "abort": {
+            "already_configured": "Dieses Gerät ist bereits konfiguriert"
+        }
+    },
+    "options": {
+        "step": {
+            "init": {
+                "title": "Timer-Optionen",
+                "description": "{migration_notice}",
+                "data": {
+                    "name": "Name",
+                    "switch_entity_id": "Geräte-Entität",
+                    "turn_on_option": "Modus beim Einschalten",
+                    "reset_time": "Zeit für das tägliche Zurücksetzen der Nutzung",
+                    "default_timer_duration": "Standard-Timerdauer (0 für keine)",
+                    "show_seconds": "Sekunden anzeigen"
+                },
+                "data_description": {
+                    "reset_time": "Tageszeit, zu der der tägliche Nutzungszähler auf null zurückgesetzt wird. Standard ist 00:00 (Mitternacht). Ist Home Assistant zu diesem Zeitpunkt offline, wird das Zurücksetzen beim nächsten Start nachgeholt."
+                }
+            },
+            "turn_on_option": {
+                "title": "Wie soll sich dieses Gerät einschalten?",
+                "description": "{device} benötigt einen Modus, in den es wechselt, wenn der Timer es einschaltet. Der Timer schaltet es am Ende immer wieder aus.",
+                "data": {
+                    "turn_on_option": "Modus beim Einschalten"
+                }
+            }
+        },
+        "error": {
+            "base": "Ein Fehler ist aufgetreten. Bitte versuche es erneut.",
+            "invalid_format": "Ungültiges Format",
+            "value_exceeds_max": "Der Wert darf 9999 nicht überschreiten",
+            "max_one_decimal": "Maximal 1 Dezimalstelle erlaubt",
+            "fraction_only_hours_days": "Bruchwerte sind nur für Stunden (h) und Tage (d) erlaubt",
+            "negative_duration": "Die Dauer darf nicht negativ sein",
+            "entity_not_found": "Entität nicht gefunden",
+            "no_entities_found": "Keine steuerbaren Entitäten gefunden",
+            "climate_no_off_mode": "Dieses Gerät kann nicht ausgeschaltet werden, daher kann ein Timer es nicht steuern. Wähle eine andere Entität.",
+            "entity_not_ready": "Dieses Gerät meldet die unterstützten Modi noch nicht. Warte, bis es vollständig gestartet ist, und versuche es erneut."
+        }
+    }
+}
